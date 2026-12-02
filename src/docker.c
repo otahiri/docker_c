@@ -1,70 +1,107 @@
-/* ************************************************************************** */
-/*                                                                            */
-/*                                                        :::      ::::::::   */
-/*   docker.c                                           :+:      :+:    :+:   */
-/*                                                    +:+ +:+         +:+     */
-/*   By: otahiri- <otahiri-@student.1337.ma>        +#+  +:+       +#+        */
-/*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2026/11/30 19:12:44 by otahiri-          #+#    #+#             */
-/*   Updated: 2026/11/30 19:12:46 by otahiri-         ###   ########.fr       */
-/*                                                                            */
-/* ************************************************************************** */
-
-#define _GNU_SOURCE
+#include "docker.h"
+#include <fcntl.h>
 #include <sched.h>
-#include <string.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <sys/types.h>
-#include <sys/wait.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
 #include <unistd.h>
-#define STACK_SIZE (1024 * 1024)
 
-void print_args(char**args){
-	for (int i = 0; args[i]; i++)
-		puts(args[i]);
+static void write_file(const char* file_name, const char* data){
+	int fd = open(file_name, O_WRONLY);
+	if (fd < 0 || write(fd, data, strlen(data)) < 1) {
+		perror("write");
+		_exit(1);
+	}
+	close(fd);
 }
 
-int run_cmd(void *args){
-	char **commands = (char **)args;
-	// print_args(commands);
-	char command[265];
-	int len = snprintf(command, sizeof command, "%s%s", "/bin/", commands[0]);
-	puts(command);
-	if (len < 0 || len >= sizeof command){
-		perror("command is too long");
-		return  EXIT_FAILURE;
+int run(char *const args[]){
+	pid_t pid = fork();
+	if (pid < 0){
+		perror("fork");
+		_exit(1);
 	}
-	execv(command, commands);
+	if (pid == 0){
+		execv(args[0], args);
+		perror("args[0]");
+		_exit(1);
+	}
+	int status;
+	waitpid(pid, &status, 0);
+	if (WIFEXITED(status)){
+		printf("child with id %d done\n", pid);
+		return  WEXITSTATUS(status);
+	} else if (WIFSIGNALED(status)) {
+		printf("child with id %d segfaulted\n", pid);
+		return  128 + WTERMSIG(status);
+	
+	}
+	return -1;
+}
+static int users;
+
+int child(void *args){
+	struct args *a = args;
+
+	char command[strlen(a->path) + 128];
+	snprintf(command, sizeof command, "tar -xvf %s -C %s", a->path,a->user);
+	system(command);
+	char buf[64];
+	write_file("/proc/self/setgroups", "deny");
+	snprintf(buf, sizeof buf, "0 %d 1", a->gid);
+	write_file("/proc/self/gid_map", buf);
+	snprintf(buf, sizeof buf, "0 %d 1", a->uid);
+	write_file("/proc/self/uid_map", buf);
+	if (chroot(a->user)) {perror("chroot"); return 1;}
+	if (chdir("/")) {perror("chroot"); return 1;}
+	unlink("/etc/resolv.conf");
+	int fd = open("/etc/resolv.conf", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	char* ns = "nameserver 1.1.1.1\nnameserver 8.8.8.8\n";
+	if (fd < 0 || write(fd, ns, strlen(ns)) < 1) {perror("write");}
+	free(a->user);
+	execv(a->cmd[0], a->cmd);
 	perror("execv");
-	_exit(127);
-	return 0;
+	return 1;
 }
 
 int main(int argc,char **argv)
 {
-	if ( argc < 2){
-		fprintf(stderr, "usage: %s [args]\n", argv[0]);
-		return EXIT_SUCCESS;
-	}
-	void *commands = malloc(sizeof(char*) * argc);
-	char* stack = malloc(STACK_SIZE);
-	if (!commands || !stack){
-		perror("malloc");
-		return EXIT_FAILURE;
+	if (argc < 3) {
+		printf("usage: ./%s path_to_alpinefs command\n", argv[0]);
+		_exit(1);
 	}
 
-	pid_t pid = clone(run_cmd, stack + STACK_SIZE, SIGCHLD,memcpy(commands, &argv[1],sizeof(char *) * argc));
-	if (pid < 0){
-		perror("clone");
-		return EXIT_FAILURE;
-	}
+	int flags = CLONE_NEWNS | CLONE_NEWUSER | CLONE_NEWPID | CLONE_NEWUTS | SIGCHLD;
+	char* user_file = strdup("user_XXXXXX");
+	strcpy(user_file, "user_XXXXXX");
+	user_file = mkdtemp(user_file);
+	if (!user_file){perror("mkdtemp"); _exit(1);};
+	char *stack = malloc(STACK_SIZE);
+	if (!stack){perror("malloc"); _exit(1);}
+
+	struct args a = {
+	.path = argv[1],
+	.cmd = &argv[2],
+	.uid = getuid(),
+	.gid = getgid(),
+	.user = user_file,
+	};
+	pid_t pid = clone(child, stack + STACK_SIZE, flags, &a);
 	int status;
 	waitpid(pid, &status, 0);
-	if (WIFEXITED(status))
-		printf("hello this is process with pid %d status code: %d\n", pid, status);
-	else if (WIFSIGNALED(status))
-		printf("child %d killed by signal %d\n", pid, status);
-
-	return  EXIT_SUCCESS;
+	free(stack);
+	char command[100];
+	snprintf(command, sizeof command, "rm -rf %s", user_file);
+	system(command);
+	if (WIFEXITED(status)){
+		printf("child with id %d done\n", pid);
+		return  WEXITSTATUS(status);
+	} else if (WIFSIGNALED(status)) {
+		printf("child with id %d segfaulted\n", pid);
+		return  WEXITSTATUS(status);
+	
+	}
 }
