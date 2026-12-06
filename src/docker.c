@@ -8,6 +8,8 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <sys/mount.h>
+#include <sys/syscall.h>
 
 static void write_file(const char* file_name, const char* data){
 	int fd = open(file_name, O_WRONLY);
@@ -45,17 +47,20 @@ static int users;
 
 int child(void *args){
 	struct args *a = args;
-
-	char command[strlen(a->path) + 128];
-	snprintf(command, sizeof command, "tar -xvf %s -C %s", a->path,a->user);
-	system(command);
 	char buf[64];
 	write_file("/proc/self/setgroups", "deny");
 	snprintf(buf, sizeof buf, "0 %d 1", a->gid);
 	write_file("/proc/self/gid_map", buf);
 	snprintf(buf, sizeof buf, "0 %d 1", a->uid);
 	write_file("/proc/self/uid_map", buf);
-	if (chroot(a->user)) {perror("chroot"); return 1;}
+	mount("none", "/", "none", MS_REC | MS_PRIVATE, NULL);
+	char file[64];
+	snprintf(file, sizeof file, "./%s/proc", a->user);
+	mount("proc", file, "proc", 0, NULL);
+	mount(a->user, a->user, "none", MS_REC | MS_BIND, NULL);
+	if (chdir(a->user)) {perror("chdir"); return 1;};
+	syscall(SYS_pivot_root, ".", ".");
+	umount2(".",  MNT_DETACH);
 	if (chdir("/")) {perror("chroot"); return 1;}
 	unlink("/etc/resolv.conf");
 	int fd = open("/etc/resolv.conf", O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -70,18 +75,22 @@ int child(void *args){
 int main(int argc,char **argv)
 {
 	if (argc < 3) {
-		printf("usage: ./%s path_to_alpinefs command\n", argv[0]);
+		printf("usage: %s rfs_tarball_path command\n", argv[0]);
 		_exit(1);
 	}
 
 	int flags = CLONE_NEWNS | CLONE_NEWUSER | CLONE_NEWPID | CLONE_NEWUTS | SIGCHLD;
-	char* user_file = strdup("user_XXXXXX");
-	strcpy(user_file, "user_XXXXXX");
-	user_file = mkdtemp(user_file);
+	char *user_file = mkdtemp(strdup("user_XXXXXX"));
 	if (!user_file){perror("mkdtemp"); _exit(1);};
+
 	char *stack = malloc(STACK_SIZE);
 	if (!stack){perror("malloc"); _exit(1);}
-
+	pid_t com = fork();
+	if (com == 0)
+	{
+		execlp("tar", "tar", "-xvf", argv[1], "-C", user_file, (char *)NULL);
+	}
+	waitpid(com, NULL, 0);
 	struct args a = {
 	.path = argv[1],
 	.cmd = &argv[2],
@@ -95,6 +104,7 @@ int main(int argc,char **argv)
 	free(stack);
 	char command[100];
 	snprintf(command, sizeof command, "rm -rf %s", user_file);
+	free(user_file);
 	system(command);
 	if (WIFEXITED(status)){
 		printf("child with id %d done\n", pid);
