@@ -7,6 +7,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <sys/mount.h>
 #include <sys/syscall.h>
@@ -28,7 +29,7 @@ int run(char *const args[]){
 	}
 	if (pid == 0){
 		execv(args[0], args);
-		perror("args[0]");
+		perror(args[0]);
 		_exit(1);
 	}
 	int status;
@@ -43,7 +44,6 @@ int run(char *const args[]){
 	}
 	return -1;
 }
-static int users;
 
 int child(void *args){
 	struct args *a = args;
@@ -54,6 +54,7 @@ int child(void *args){
 	snprintf(buf, sizeof buf, "0 %d 1", a->uid);
 	write_file("/proc/self/uid_map", buf);
 	mount("none", "/", "none", MS_REC | MS_PRIVATE, NULL);
+
 	char file[64];
 	snprintf(file, sizeof file, "./%s/proc", a->user);
 	mount("proc", file, "proc", 0, NULL);
