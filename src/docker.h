@@ -17,6 +17,9 @@ struct args {
 	char* user;
 	int gid;
 	int uid;
+	int *pipefd;
+	char* fs_cgroup;
+	char* root_cgroup;
 };
 
 
