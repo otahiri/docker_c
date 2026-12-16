@@ -2,13 +2,18 @@
 #define _GNU_SOURCE
 #include <unistd.h>
 #include <string.h>
-#include <sched.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <sys/types.h>
-#include <sys/wait.h>
-#include <sys/stat.h>
 #include <fcntl.h>
+#include <errno.h>
+#include <sched.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <sys/mount.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
 #define STACK_SIZE (1024 * 1024)
 
 struct args {
@@ -18,9 +23,14 @@ struct args {
 	int gid;
 	int uid;
 	int *pipefd;
-	char* fs_cgroup;
-	char* root_cgroup;
+	char fs_cgroup[2048];
+	char root_cgroup[2048];
 };
 
+
+int child(void *args);
+void edit_files(const char *dir, const char *file, const char *data);
+void write_file(const char *file_name, const char *data);
+pid_t start_proc(char *stack, char* user_file, char **argv);
 
 #endif // DEBUG
