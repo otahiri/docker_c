@@ -1,19 +1,4 @@
 #include "docker.h"
-#include <unistd.h>
-
-void set_id(pid_t pid) {
-    char buf[64];
-    char path[64];
-
-    snprintf(path, sizeof path, "/proc/%d/setgroups", pid);
-    write_file(path, "deny");
-    snprintf(buf, sizeof buf, "1000 %d 1", getgid());
-    snprintf(path, sizeof path, "/proc/%d/gid_map", pid);
-    write_file(path, buf);
-    snprintf(path, sizeof path, "/proc/%d/uid_map", pid);
-    snprintf(buf, sizeof buf, "1000 %d 1", getuid());
-    write_file(path, buf);
-}
 
 t_args *creat_cgroup(int pid, int uid, char *user, char **arg) {
     t_args *a = malloc(sizeof(t_args));
@@ -57,7 +42,6 @@ pid_t start_proc(char *stack, char *user_file, char **argv) {
         _exit(1);
     }
     pid_t pid = clone(child, stack + STACK_SIZE, flags, pipefd);
-	set_id(pid);
 	char pid_str[15];
 	snprintf(pid_str, sizeof pid_str, "%d", pid);
 	pid_t net = fork();
