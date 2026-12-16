@@ -1,5 +1,4 @@
 #include "docker.h"
-#include <unistd.h>
 
 int run(char *const args[]) {
     pid_t pid = fork();

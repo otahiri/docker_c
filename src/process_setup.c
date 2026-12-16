@@ -1,8 +1,8 @@
 #include "docker.h"
 #include <unistd.h>
 
-struct args *creat_cgroup(int pid, int uid, char *user, char **arg) {
-    struct args *a = malloc(sizeof(struct args));
+t_args *creat_cgroup(int pid, int uid, char *user, char **arg) {
+    t_args *a = malloc(sizeof(t_args));
     snprintf(a->root_cgroup, sizeof a->root_cgroup,
              "/sys/fs/cgroup/user.slice/user-%d.slice/user@%d.service/%s", uid,
              uid, user);
@@ -42,7 +42,7 @@ pid_t start_proc(char *stack, char* user_file, char **argv){
         _exit(1);
     }
     pid_t pid = clone(child, stack + STACK_SIZE, flags, pipefd);
-    struct args *a = creat_cgroup(pid, getuid(), user_file, argv);
+    t_args *a = creat_cgroup(pid, getuid(), user_file, argv);
     close(pipefd[0]);
     if (write(pipefd[1], a, sizeof *a) < 0) {
         perror("write");

@@ -16,7 +16,7 @@
 #include <sys/wait.h>
 #define STACK_SIZE (1024 * 1024)
 
-struct args {
+typedef struct {
 	char *path;
 	char **cmd;
 	char* user;
@@ -25,7 +25,7 @@ struct args {
 	int *pipefd;
 	char fs_cgroup[2048];
 	char root_cgroup[2048];
-};
+}t_args;
 
 
 int child(void *args);
