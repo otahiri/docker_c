@@ -3,15 +3,6 @@
 #include <string.h>
 #include <unistd.h>
 
-void set_id(t_args *a) {
-    char buf[64];
-
-    write_file("/proc/self/setgroups", "deny");
-    snprintf(buf, sizeof buf, "0 %d 1", a->gid);
-    write_file("/proc/self/gid_map", buf);
-    snprintf(buf, sizeof buf, "0 %d 1", a->uid);
-    write_file("/proc/self/uid_map", buf);
-}
 
 void mount_proc(t_args *a) {
     if (mount("none", "/", "none", MS_REC | MS_PRIVATE, NULL) < 0) {
@@ -67,7 +58,6 @@ int child(void *args) {
         _exit(1);
     }
     close(pipefd[0]);
-    set_id(&a);
     mount_proc(&a);
     chroot_setup(&a);
     set_dns();
