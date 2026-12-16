@@ -1,4 +1,29 @@
 #include "docker.h"
+#include <net/if.h>
+
+void bind_tun(char *cwd) {
+	char target_dir[2048];
+	char target_dev[2048];
+	snprintf(target_dir, sizeof target_dir, "%s/dev/net", cwd);
+	snprintf(target_dev, sizeof target_dev, "%s/dev/net/tun", cwd);
+	if ( mkdir(target_dir, 0755) < 0){
+		perror("mkdir");
+		_exit(1);
+	}
+	int fd = open(target_dev, O_WRONLY |O_CREAT);
+	if (fd < 0){
+		perror("open");
+		_exit(1);
+	}
+	if (mount("/dev/net/tun", target_dev, NULL, MS_BIND, NULL) < 0){
+		perror("mount");
+		_exit(1);
+	};
+}
+
+void register_tap(){
+	struct ifreq *l;
+}
 
 void set_id(t_args *a) {
     char buf[64];
@@ -64,6 +89,7 @@ int child(void *args) {
     }
     close(pipefd[0]);
     set_id(&a);
+	bind_tun(a.user);
     mount_proc(&a);
     chroot_setup(&a);
     set_dns();

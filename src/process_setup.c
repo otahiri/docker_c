@@ -42,20 +42,6 @@ pid_t start_proc(char *stack, char *user_file, char **argv) {
         _exit(1);
     }
     pid_t pid = clone(child, stack + STACK_SIZE, flags, pipefd);
-	char pid_str[15];
-	snprintf(pid_str, sizeof pid_str, "%d", pid);
-	pid_t net = fork();
-	if (net == 0){
-		execlp("pasta", "pasta", "--config-net", "-t", "2222", pid_str, (char*) NULL);
-		perror("pasta");
-		_exit(1);
-	}
-	int status;
-	waitpid(net, &status, 0);
-	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0){
-		fprintf(stderr, "could not setup network\n");
-		_exit(1);
-	}
     t_args *a = creat_cgroup(pid, getuid(), user_file, argv);
     close(pipefd[0]);
     if (write(pipefd[1], a, sizeof *a) < 0) {

@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
+#include <linux/if_tun.h>
 #define STACK_SIZE (1024 * 1024)
 
 typedef struct {
